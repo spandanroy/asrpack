@@ -41,7 +41,7 @@ This repo has the scripts and the results from one RTX A6000 (48 GB), using Whis
 python3 -m venv .venv && source .venv/bin/activate
 pip install torch transformers huggingface_hub pyarrow soundfile numpy
 python3 bench.py --workers 1 --n 10 --out smoke.csv     # about 2 minutes
-CUDA_VISIBLE_DEVICES=0 ./run_v3.sh                      # the table above
+CUDA_VISIBLE_DEVICES=0 bash run_v3.sh                   # the table above
 ```
 Earlier rounds used a 128-token limit. That limit cut off about half the Hindi transcripts, so only the 440-token results are reported here.
 
