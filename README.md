@@ -36,6 +36,38 @@ This repo has the scripts and the results from one RTX A6000 (48 GB), using Whis
 - **Batching:** the batch runs assume requests are already waiting, and live traffic often won't give you that.
 - **WER:** uses a simple normaliser, so treat it as rough.
 
+## Round 4: live traffic and an Indian-built model (3 Dec 2026)
+
+**Live traffic** (`livesim.py`): Hindi clips sent to whisper-large-v3-turbo at random (Poisson) arrival times, 45 s per rate, with a 3 s p95 latency budget.
+
+| Setup | Highest rate within budget | p50 / p95 at that rate | Above that |
+|---|---|---|---|
+| One copy, batcher (100 ms wait, max 32) | 8 req/s | 1.68 / 2.70 s | Slows gradually; every request still finishes |
+| 8 copies with MPS | 8 req/s | 1.30 / 2.51 s | Collapses (p95 36 s at 16 req/s) |
+
+Waits longer than 100 ms only added latency.
+
+**IndicConformer** (`compare_models.py`): `ai4bharat/indic-conformer-600m-multilingual` (gated on Hugging Face), the same 200 Hindi clips, one clip at a time.
+
+| Model | Runtime | Audio-h per GPU-h | p50 / p95 | Notes |
+|---|---|---|---|---|
+| whisper-large-v3-turbo | PyTorch fp16, GPU | 23.8 | 0.48 / 0.78 s | WER 33.2% |
+| IndicConformer, CTC | ONNX Runtime, GPU | 119.4 | 0.10 / 0.105 s | nvidia-smi 13.9% busy |
+| IndicConformer, CTC | ONNX Runtime, CPU only | 26.1 | 0.43 / 0.78 s | |
+| IndicConformer, RNNT | ONNX Runtime, CPU only | 13.8 | 0.82 / 1.37 s | CTC and RNNT outputs differ on 115 of 200 clips |
+
+We don't compare IndicConformer's accuracy, because we couldn't confirm what it was trained on. Its WER on this set was 11.7%. We didn't try batching it.
+
+For the GPU run, ONNX Runtime needs CUDA 12 cuDNN and cuBLAS:
+```bash
+pip install nvidia-cudnn-cu12 nvidia-cublas-cu12 nvidia-cuda-runtime-cu12 nvidia-cufft-cu12
+export LD_LIBRARY_PATH=$(python3 -c "import os,nvidia;b=os.path.dirname(nvidia.__path__[0]+'/x');print(':'.join(f'{b}/{p}/lib' for p in ['cudnn','cublas','cuda_runtime','cufft']))"):$LD_LIBRARY_PATH
+python3 compare_models.py --models whisper,ic-ctc,ic-rnnt --out compare.csv
+```
+Unset `LD_LIBRARY_PATH` afterwards, before using other CUDA tools.
+
+All runs used one RTX A6000 and FLEURS read speech (not phone audio). Each setup ran once.
+
 ## Reproduce
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
